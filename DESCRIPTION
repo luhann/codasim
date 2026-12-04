@@ -8,7 +8,9 @@ Description: The codasim package provides tools for creating simulations
     of compositional data. It has a particular focus on simulating
     longitudinal compositional data.
 License: MIT + file LICENSE
-Imports: 
+URL: https://github.com/luhann/codasim
+BugReports: https://github.com/luhann/codasim/issues
+Imports:
     stats
 Suggests: 
     tinytest
