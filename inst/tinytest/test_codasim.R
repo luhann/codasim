@@ -1,0 +1,89 @@
+set.seed(2026)
+
+# dimensions ===========================================================================================================
+x = sim_microbiome(n = 50, taxa = 100)
+expect_equal(dim(x$count), c(50L, 100L))
+expect_equal(unname(rowSums(x$compositional)), rep(0, 50))
+expect_equal(dim(sim_microbiome(n = 10, taxa = 100, mean = seq_len(100))$count), c(10L, 100L))
+
+long = sim_microbiome(n = c(20, 10), taxa = 100, time = 4, effect = "level", effect_taxa = 96:100, effect_size = 2)
+expect_equal(length(long$count), 4L)
+expect_true(all(vapply(long$count, function(m) identical(dim(m), c(30L, 100L)), logical(1))))
+expect_equal(long$group, rep(c(1L, 2L), times = c(20L, 10L)))
+
+# compositional sequencing depth =======================================================================================
+# total read counts follow the specified depth distribution regardless of abundance shifts
+d1 = rowSums(sim_microbiome(n = 500, taxa = 100, depth = c(20900, 0.33))$count)
+d2 = rowSums(sim_microbiome(n = 500, taxa = 100, mean = c(5, 300, 200000), depth = c(20900, 0.33))$count)
+expect_true(abs(median(d1) - 20900) / 20900 < 0.1)
+expect_true(abs(median(d2) - 20900) / 20900 < 0.1)
+
+# longitudinal dependence ==============================================================================================
+lag_cor = function(rho) {
+  y = sim_microbiome(n = 1000, taxa = 100, prop = c(0.80, 0.15, 0.05), time = 2, sd_subject = 0, rho = rho)$count
+  mean(diag(cor(log1p(y[[1]][, 96:100]), log1p(y[[2]][, 96:100]))))
+}
+expect_true(lag_cor(0.6) > 0.3)
+expect_true(abs(lag_cor(0)) < 0.1)
+
+# marginal sparsity is stationary over time when no trend is specified
+y = sim_microbiome(n = 1000, taxa = 100, time = 5)$count
+expect_true(abs(mean(y[[1]] == 0) - mean(y[[5]] == 0)) < 0.02)
+
+# population differences (level and shape) =============================================================================
+y_lvl = sim_microbiome(
+  n = c(500, 500),
+  taxa = 100,
+  prop = c(0.80, 0.15, 0.05),
+  time = 4,
+  effect = "level",
+  effect_taxa = 100,
+  effect_size = 2,
+  effect_sign = 1
+)
+ratio = sapply(y_lvl$count, function(m) mean(log1p(m[501:1000, 100])) - mean(log1p(m[1:500, 100])))
+expect_true(all(ratio > 0.5))
+
+y_shp = sim_microbiome(
+  n = c(500, 500),
+  taxa = 100,
+  prop = c(0.80, 0.15, 0.05),
+  time = 6,
+  effect = "shape",
+  effect_taxa = 100,
+  effect_size = 3,
+  effect_sign = 1
+)
+diff_t1 = mean(log1p(y_shp$count[[1]][501:1000, 100])) - mean(log1p(y_shp$count[[1]][1:500, 100]))
+diff_t6 = mean(log1p(y_shp$count[[6]][501:1000, 100])) - mean(log1p(y_shp$count[[6]][1:500, 100]))
+expect_true(diff_t1 < -0.5 && diff_t6 > 0.5)
+
+# covariates ===========================================================================================================
+covariates = data.frame(grp = factor(rep(c("a", "b"), each = 200)), age = runif(400))
+y_cov = sim_microbiome(
+  n = 400,
+  taxa = 100,
+  prop = c(0.80, 0.15, 0.05),
+  time = 3,
+  beta = covariates["grp"],
+  covar = c(0, 1.5),
+  covar_taxa = 100
+)$count
+expect_true(mean(log1p(y_cov[[3]][201:400, 100])) - mean(log1p(y_cov[[3]][1:200, 100])) > 1)
+expect_silent(sim_microbiome(n = 400, taxa = 100, time = 3, beta = covariates, covar = c(0, 0.5, 0.1)))
+expect_error(sim_microbiome(n = 10, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1)))
+expect_error(sim_microbiome(n = 400, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1), covar_taxa = 1:100))
+
+# transformations & sim_trajectories wrapper ===========================================================================
+x = sim_microbiome(n = 20, taxa = 100, transform = "ilr", pseudocount = 10)
+expect_equal(dim(x$compositional), c(20L, 99L))
+expect_equal(unname(rowSums(sim_microbiome(n = 20, taxa = 100, transform = "tss")$compositional)), rep(1, 20))
+
+# the ilr coordinates preserve the Aitchison distance of the clr coordinates
+z = log(x$count + 10)
+z = z - rowMeans(z)
+expect_equal(as.vector(dist(x$compositional)), as.vector(dist(z)))
+
+traj = sim_trajectories()
+expect_equal(length(traj$count), 12L)
+expect_equal(dim(traj$count[[1]]), c(75L, 100L))
