@@ -1,0 +1,15 @@
+.Rproj.user
+.Rhistory
+.Rdata
+.httr-oauth
+.DS_Store
+.quarto
+
+# R graphics output, check and build artefacts
+.RData
+Rplots.pdf
+*.Rcheck/
+*.tar.gz
+src/*.o
+src/*.so
+src/*.dll

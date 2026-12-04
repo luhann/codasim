@@ -1,0 +1,21 @@
+Package: codasim
+Title: Compositional Simulations
+Version: 0.0.0.9000
+Authors@R: 
+    person("Luke", "Hannan", , "luke@lukehannan.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0002-8217-843X"))
+Description: The codasim package provides tools for creating simulations
+    of compositional data. It has a particular focus on simulating
+    longitudinal compositional data.
+License: MIT + file LICENSE
+Imports: 
+    lumisc,
+    rlang,
+    stats
+Suggests: 
+    tinytest
+Remotes: 
+    luhann/lumisc
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1
