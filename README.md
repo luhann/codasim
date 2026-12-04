@@ -1,25 +1,68 @@
-
 # codasim
 
-<!-- badges: start -->
-<!-- badges: end -->
+The `codasim` package provides tools for creating simulations of compositional data, with a particular focus on
+cross-sectional and longitudinal microbiome sequencing data. Simulated abundance tables are returned as both read counts
+and transformed compositional data, alongside the true expected log-abundance values. This makes it straightforward to compare compositional and
+non-compositional methods on the same simulated microbial community, or to run simulation-based sample size and power
+calculations.
 
-The goal of codasim is to ...
+`codasim` partitions taxa into baseline abundance classes (low, medium, and high abundance by default) to capture both the
+high sparsity of rare taxa and the presence of high-abundance core taxa. Within each sample, overdispersed latent abundances are
+generated from a log-normal Gamma mixture, and observed read counts are drawn via multinomial sampling at an independent sample-specific
+sequencing depth so that the resulting tables are genuinely compositional. For longitudinal studies, each individual
+follows a correlated trajectory over time combining a persistent individual-level random effect with a stationary
+first-order autoregressive process on the log-abundance scale, with optional shared temporal trends, group differences,
+and individual-level covariates.
 
 ## Installation
 
-You can install the development version of codasim like so:
+You can install the development version of `codasim` like so:
 
 ``` r
-# FILL THIS IN! HOW CAN PEOPLE INSTALL YOUR DEV PACKAGE?
+pak::pak("luhann/codasim")
 ```
 
-## Example
+## Examples
 
-This is a basic example which shows you how to solve a common problem:
+### Single time point
+
+By default, `sim_microbiome()` simulates 100 individuals and 500 taxa at a single time point using parameters calibrated
+to low-biomass nasopharyngeal microbiome sequencing data, and applies a centred log-ratio (`"clr"`) transformation to
+the simulated counts:
 
 ``` r
 library(codasim)
-## basic example code
+
+sim = sim_microbiome(n = 100, taxa = 500)
 ```
 
+### Longitudinal data and group differences
+
+Setting `time > 1` simulates longitudinal count and compositional tables across repeated visits. Group differences can
+be added to selected taxa via `effect` (`"level"` for a constant log fold-change, or `"shape"` for a diverging
+trajectory over time), `effect_taxa`, and `effect_size`:
+
+``` r
+# Two groups of 50 individuals over 6 time points, with 2-fold shifts in high-abundance taxa
+sim_long = sim_microbiome(
+  n = c(50, 50),
+  taxa = 500,
+  time = 6,
+  effect = "level",
+  effect_taxa = 496:500,
+  effect_size = log(2),
+  transform = "ilr"
+)
+```
+
+Applying differential abundance or covariate effects (`beta` and `covar`, via `covar_taxa`) to selected medium- and
+high-abundance taxa avoids shifting all rare taxa simultaneously, which would otherwise artificially inflate species
+richness and alpha diversity. Shared temporal succession trends across all individuals can also be added via
+`trend_taxa` and `trend_size`.
+
+For convenience, `sim_trajectories()` wraps `sim_microbiome()` with default longitudinal settings calibrated to
+early-life nasopharyngeal microbiome trajectories (75 individuals across two groups, 100 taxa, and 12 time points):
+
+``` r
+traj = sim_trajectories(effect = "shape", effect_taxa = 96:100, effect_size = 1)
+```
