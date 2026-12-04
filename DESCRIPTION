@@ -9,13 +9,9 @@ Description: The codasim package provides tools for creating simulations
     longitudinal compositional data.
 License: MIT + file LICENSE
 Imports: 
-    lumisc,
-    rlang,
     stats
 Suggests: 
     tinytest
-Remotes: 
-    luhann/lumisc
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.1
