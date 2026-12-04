@@ -13,3 +13,6 @@ Rplots.pdf
 src/*.o
 src/*.so
 src/*.dll
+
+# logo source (local only)
+logo/

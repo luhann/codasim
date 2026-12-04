@@ -1,4 +1,4 @@
-# codasim
+# codasim <img src="man/figures/logo.svg" align="right" height="139" alt="codasim logo" />
 
 The `codasim` package provides tools for creating simulations of compositional data, with a particular focus on
 cross-sectional and longitudinal microbiome sequencing data. Simulated abundance tables are returned as both read counts
