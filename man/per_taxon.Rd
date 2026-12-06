@@ -7,10 +7,11 @@
 per_taxon(x, ntaxa)
 }
 \arguments{
-\item{x}{The parameter values.}
+\item{x}{The parameter values (numeric vector or per-class list).}
 
 \item{ntaxa}{The number of taxa in each abundance class.}
 }
 \description{
-Expands a parameter given once, once per abundance class, or once per taxon to one value per taxon.
+Expands a parameter given once, once per abundance class, once per taxon, or as a per-class list to one value per
+taxon.
 }

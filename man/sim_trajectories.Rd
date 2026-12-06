@@ -15,6 +15,9 @@ sim_trajectories(
   rho = 0.6,
   shape = 1,
   depth = c(20900, 0.33),
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
   trend_taxa = NULL,
   trend_size = NULL,
   effect = c("none", "level", "shape"),
@@ -33,9 +36,10 @@ sim_trajectories(
 
 \item{taxa}{Number of microbial taxa to simulate.}
 
-\item{prop}{Proportion of taxa in the low, medium, and high abundance classes.}
+\item{prop}{Proportion of taxa in each abundance class (optionally named).}
 
-\item{mean}{Baseline relative abundance of each abundance class (or of each taxon).}
+\item{mean}{Baseline relative abundance conditional on presence, given once, once per class, once per taxon, or as a
+per-class list.}
 
 \item{time}{Number of time points to simulate.}
 
@@ -48,6 +52,15 @@ sim_trajectories(
 \item{shape}{Shape parameter of the Gamma overdispersion distribution (mean 1).}
 
 \item{depth}{Length two vector giving the median number of reads per sample and its log-scale standard deviation.}
+
+\item{presence}{Marginal probability \eqn{\pi_j \in (0, 1]} that taxon \eqn{j} is present in a sample, given once,
+once per class, once per taxon, or as a per-class list. \code{1} (default) switches the presence layer off.}
+
+\item{rho_presence}{Lag one autocorrelation \eqn{\rho_j^{(z)} \in [0, 1)} of within-individual presence, given once,
+once per class, once per taxon, or as a per-class list.}
+
+\item{subject_presence}{Proportion \eqn{\tau_j^{(z)} \in [0, 1)} of latent presence variance due to persistent
+individual carriage differences, given once, once per class, once per taxon, or as a per-class list.}
 
 \item{trend_taxa}{Indices of taxa that change over time in every individual.}
 
@@ -67,8 +80,8 @@ this is the root mean square difference over time.}
 
 \item{covar}{Optional numeric vector of log-scale slopes per time point matching the columns of \code{model.matrix} for \code{beta}.}
 
-\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to the medium and high abundance taxa
-(applying an identical shift to all taxa cancels out under compositional closure).}
+\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to non-rare taxa (\code{presence >= 0.1}
+outside the lowest abundance class).}
 
 \item{transform}{Compositional transformation applied to simulated counts: \code{"clr"}, \code{"ilr"}, or \code{"tss"}.}
 

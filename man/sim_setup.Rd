@@ -15,6 +15,9 @@ sim_setup(
   rho,
   shape,
   depth,
+  presence,
+  rho_presence,
+  subject_presence,
   trend_taxa,
   trend_size,
   effect,
@@ -43,6 +46,13 @@ sim_setup(
 \item{shape}{Shape parameter of the Gamma overdispersion distribution.}
 
 \item{depth}{Length two vector giving the median read depth and log-scale standard deviation.}
+
+\item{presence}{Probability that a taxon is present in a sample, given once, once per class, per taxon, or as a list.}
+
+\item{rho_presence}{Lag one autocorrelation of within-individual presence in \eqn{[0, 1)}.}
+
+\item{subject_presence}{Proportion of latent presence variance due to persistent between-individual differences in
+\eqn{[0, 1)}.}
 
 \item{trend_taxa}{Indices of taxa that share a common temporal trend.}
 

@@ -13,6 +13,10 @@
 #' @param rho Lag one autocorrelation of the within-individual variation in \eqn{[0, 1)}.
 #' @param shape Shape parameter of the Gamma overdispersion distribution.
 #' @param depth Length two vector giving the median read depth and log-scale standard deviation.
+#' @param presence Probability that a taxon is present in a sample, given once, once per class, per taxon, or as a list.
+#' @param rho_presence Lag one autocorrelation of within-individual presence in \eqn{[0, 1)}.
+#' @param subject_presence Proportion of latent presence variance due to persistent between-individual differences in
+#'   \eqn{[0, 1)}.
 #' @param trend_taxa Indices of taxa that share a common temporal trend.
 #' @param trend_size Log-scale size of the shared temporal trend for each taxon in `trend_taxa`.
 #' @param effect Type of population difference: `"none"`, `"level"`, or `"shape"`.
@@ -30,6 +34,9 @@ sim_setup = function(
   rho,
   shape,
   depth,
+  presence,
+  rho_presence,
+  subject_presence,
   trend_taxa,
   trend_size,
   effect,
@@ -45,10 +52,18 @@ sim_setup = function(
     stop("prop must contain non-negative proportions", call. = FALSE)
   }
 
-  valid_mean = length(mean) %in% c(1, length(prop), taxa) && all(mean > 0)
-  if (!valid_mean) {
+  if (length(taxa) != 1 || taxa < 1) {
+    stop("taxa must be a single positive integer", call. = FALSE)
+  }
+
+  ntaxa = class_counts(taxa, prop)
+  if (sum(ntaxa) < 1L) {
+    stop("taxa and prop must yield at least one simulated taxon", call. = FALSE)
+  }
+
+  if (!valid_per_taxon(mean, ntaxa, function(v) all(v > 0))) {
     stop(
-      "mean must be positive with length 1, length(prop), or equal to taxa",
+      "mean must be positive with length 1, length(prop), taxa, or a list",
       call. = FALSE
     )
   }
@@ -65,10 +80,9 @@ sim_setup = function(
     stop("rho should be a single value in [0, 1)", call. = FALSE)
   }
 
-  valid_shape = length(shape) %in% c(1, length(prop), taxa) && all(shape > 0)
-  if (!valid_shape) {
+  if (!valid_per_taxon(shape, ntaxa, function(v) all(v > 0))) {
     stop(
-      "shape must be positive with length 1, length(prop), or equal to taxa",
+      "shape must be positive with length 1, length(prop), taxa, or a list",
       call. = FALSE
     )
   }
@@ -76,6 +90,27 @@ sim_setup = function(
   if (length(depth) != 2 || depth[1] <= 0 || depth[2] < 0) {
     stop(
       "depth must be c(median_reads, log_sd) with median_reads > 0 and log_sd >= 0",
+      call. = FALSE
+    )
+  }
+
+  if (!valid_per_taxon(presence, ntaxa, function(v) all(v > 0 & v <= 1))) {
+    stop(
+      "presence must be in (0, 1] with length 1, length(prop), taxa, or a list",
+      call. = FALSE
+    )
+  }
+
+  if (!valid_per_taxon(rho_presence, ntaxa, function(v) all(v >= 0 & v < 1))) {
+    stop(
+      "rho_presence must be in [0, 1) with length 1, length(prop), taxa, or a list",
+      call. = FALSE
+    )
+  }
+
+  if (!valid_per_taxon(subject_presence, ntaxa, function(v) all(v >= 0 & v < 1))) {
+    stop(
+      "subject_presence must be in [0, 1) with length 1, length(prop), taxa, or a list",
       call. = FALSE
     )
   }
@@ -103,15 +138,51 @@ sim_setup = function(
   }
 }
 
+class_counts = function(taxa, prop) {
+  ntaxa = as.integer(round(taxa * (prop / sum(prop))))
+  diff = as.integer(round(taxa)) - sum(ntaxa)
+  if (diff != 0L) {
+    idx = which.max(prop)
+    ntaxa[idx] = max(0L, ntaxa[idx] + diff)
+  }
+  ntaxa
+}
+
+valid_per_taxon = function(x, ntaxa, ok) {
+  if (is.list(x)) {
+    if (length(x) != length(ntaxa)) {
+      return(FALSE)
+    }
+    return(all(vapply(
+      seq_along(ntaxa),
+      function(k) {
+        vk = x[[k]]
+        is.numeric(vk) &&
+          (length(vk) == 1L || length(vk) == ntaxa[k]) &&
+          (length(vk) == 0L || (!anyNA(vk) && ok(vk)))
+      },
+      logical(1L)
+    )))
+  }
+  is.numeric(x) &&
+    !anyNA(x) &&
+    length(x) %in% c(1L, length(ntaxa), sum(ntaxa)) &&
+    ok(x)
+}
+
 #' Per Taxon Parameters
 #'
-#' Expands a parameter given once, once per abundance class, or once per taxon to one value per taxon.
+#' Expands a parameter given once, once per abundance class, once per taxon, or as a per-class list to one value per
+#' taxon.
 #'
 #' @name per_taxon
-#' @param x The parameter values.
+#' @param x The parameter values (numeric vector or per-class list).
 #' @param ntaxa The number of taxa in each abundance class.
 per_taxon = function(x, ntaxa) {
-  if (length(x) %in% c(1, length(ntaxa))) {
+  if (is.list(x)) {
+    return(as.numeric(unlist(Map(rep_len, x, ntaxa), use.names = FALSE)))
+  }
+  if (length(x) %in% c(1L, length(ntaxa))) {
     rep(rep_len(x, length(ntaxa)), ntaxa)
   } else {
     rep_len(x, sum(ntaxa))
@@ -129,7 +200,9 @@ per_taxon = function(x, ntaxa) {
 #' @param pseudocount Positive pseudocount added to counts prior to log-ratio transformation.
 transform_counts = function(x, transform, pseudocount = 1) {
   if (transform == "tss") {
-    return(x / rowSums(x))
+    rs = rowSums(x)
+    rs[rs == 0] = 1
+    return(x / rs)
   }
 
   x = log(x + pseudocount)
@@ -163,21 +236,37 @@ transform_counts = function(x, transform, pseudocount = 1) {
 #' is a stationary first-order autoregressive process within each individual, \eqn{m_j(t)} is an optional shared
 #' temporal trend, \eqn{g_i \delta_j(t)} is an optional difference between populations (constant in level or varying
 #' in trajectory shape), and \eqn{(t - 1)\mathbf{x}_i^\top\boldsymbol{\beta}} is an optional covariate slope.
-#' Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = \exp(\eta_{ijt}) G_{ijt}} with
+#' Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = Z_{ijt} \exp(\eta_{ijt}) G_{ijt}} with
 #' \eqn{G_{ijt} \sim \mathrm{Gamma}(\kappa, 1/\kappa)}, and sequencing read counts are drawn from a multinomial
 #' distribution with sample-specific log-normal library depth independent of latent abundance.
+#'
+#' Optional taxon presence is governed by \eqn{Z_{ijt} = \mathbf{1}\{v_{ijt} > \Phi^{-1}(1 - \pi_j)\}}, where
+#' \eqn{v_{ijt} = \sqrt{\tau_j^{(z)}}\, b_{ij}^{(z)} + \sqrt{1 - \tau_j^{(z)}}\, u_{ijt}^{(z)}} combines a persistent
+#' individual carriage propensity \eqn{b_{ij}^{(z)} \sim \mathcal{N}(0, 1)} with a unit-variance stationary AR(1)
+#' process \eqn{u_{ijt}^{(z)}} having lag-one autocorrelation \eqn{\rho_j^{(z)}}. This preserves exact marginal presence
+#' probability \eqn{\Pr(Z_{ijt} = 1) = \pi_j} at every time point while inducing within-individual lag-\eqn{k} latent
+#' correlation \eqn{\tau_j^{(z)} + (1 - \tau_j^{(z)})(\rho_j^{(z)})^k}. When `presence = 1` (the default), all taxa are
+#' always present, no extra random numbers are drawn, and output is bit-identical to simulations without a presence
+#' layer.
 #'
 #' @name sim_microbiome
 #' @param n Integer vector giving the number of individuals in each population (length 1 or 2).
 #' @param taxa Number of microbial taxa to simulate.
-#' @param prop Proportion of taxa in the low, medium, and high abundance classes.
-#' @param mean Baseline relative abundance of each abundance class (or of each taxon).
+#' @param prop Proportion of taxa in each abundance class (optionally named).
+#' @param mean Baseline relative abundance conditional on presence, given once, once per class, once per taxon, or as a
+#'   per-class list.
 #' @param time Number of time points to simulate.
 #' @param sd_subject Standard deviation of the persistent individual effect on the log scale.
 #' @param sd_ar Standard deviation of the autocorrelated within-individual variation on the log scale.
 #' @param rho Lag one autocorrelation of the within-individual variation.
 #' @param shape Shape parameter of the Gamma overdispersion distribution (mean 1).
 #' @param depth Length two vector giving the median number of reads per sample and its log-scale standard deviation.
+#' @param presence Marginal probability \eqn{\pi_j \in (0, 1]} that taxon \eqn{j} is present in a sample, given once,
+#'   once per class, once per taxon, or as a per-class list. `1` (default) switches the presence layer off.
+#' @param rho_presence Lag one autocorrelation \eqn{\rho_j^{(z)} \in [0, 1)} of within-individual presence, given once,
+#'   once per class, once per taxon, or as a per-class list.
+#' @param subject_presence Proportion \eqn{\tau_j^{(z)} \in [0, 1)} of latent presence variance due to persistent
+#'   individual carriage differences, given once, once per class, once per taxon, or as a per-class list.
 #' @param trend_taxa Indices of taxa that change over time in every individual.
 #' @param trend_size Log-scale size of the shared temporal change for each taxon in `trend_taxa`.
 #' @param effect Type of difference between populations: `"none"`, `"level"` (constant over time), or `"shape"`
@@ -188,12 +277,14 @@ transform_counts = function(x, transform, pseudocount = 1) {
 #' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`. Defaults to alternating `+1, -1`.
 #' @param beta Optional `data.frame` of individual-level covariates (one row per simulated individual).
 #' @param covar Optional numeric vector of log-scale slopes per time point matching the columns of `model.matrix` for `beta`.
-#' @param covar_taxa Indices of taxa affected by `beta` and `covar`. Defaults to the medium and high abundance taxa
-#'   (applying an identical shift to all taxa cancels out under compositional closure).
+#' @param covar_taxa Indices of taxa affected by `beta` and `covar`. Defaults to non-rare taxa (`presence >= 0.1`
+#'   outside the lowest abundance class).
 #' @param transform Compositional transformation applied to simulated counts: `"clr"`, `"ilr"`, or `"tss"`.
 #' @param pseudocount Positive pseudocount added to counts before log-ratio transformation.
-#' @return A list with `count`, `compositional`, `group`, `class`, and `truth`. When `time == 1`, `count` and
-#'   `compositional` are matrices; when `time > 1`, they are lists of matrices (one per time point).
+#' @return A list with `count`, `compositional`, `group`, `class`, and `truth` (conditional log baseline abundance).
+#'   When `time == 1`, `count` and `compositional` are matrices; when `time > 1`, they are lists of matrices (one per
+#'   time point). When any `presence < 1`, the list also includes `present` (logical presence indicators \eqn{Z_{ijt}}
+#'   distinguishing structural from sampling zeros) and `truth_presence` (\eqn{\pi_j}).
 #' @export
 sim_microbiome = function(
   n = 100,
@@ -206,6 +297,9 @@ sim_microbiome = function(
   rho = 0.6,
   shape = 1,
   depth = c(20900, 0.33),
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
   trend_taxa = NULL,
   trend_size = NULL,
   effect = c("none", "level", "shape"),
@@ -232,6 +326,9 @@ sim_microbiome = function(
     rho = rho,
     shape = shape,
     depth = depth,
+    presence = presence,
+    rho_presence = rho_presence,
+    subject_presence = subject_presence,
     trend_taxa = trend_taxa,
     trend_size = trend_size,
     effect = effect,
@@ -243,8 +340,10 @@ sim_microbiome = function(
   p = sum(n)
   group = rep(seq_along(n), times = n)
 
-  ntaxa = round(taxa * prop)
-  class_names = if (length(ntaxa) == 3L) {
+  ntaxa = class_counts(taxa, prop)
+  class_names = if (!is.null(names(prop)) && all(nzchar(names(prop)))) {
+    names(prop)
+  } else if (length(ntaxa) == 3L) {
     c("low", "mid", "high")
   } else {
     paste0("class_", seq_along(ntaxa))
@@ -253,9 +352,15 @@ sim_microbiome = function(
   taxa = sum(ntaxa)
   n_cells = p * taxa
   alpha = log(per_taxon(mean, ntaxa))
+  pi_vec = per_taxon(presence, ntaxa)
+  has_presence = any(pi_vec < 1)
 
-  # order taxa from highest to lowest baseline abundance so multinomial sampling exhausts reads early
-  ord = order(alpha, decreasing = TRUE)
+  # order taxa high-to-low so multinomial sampling exhausts reads early
+  ord = if (has_presence) {
+    order(alpha + log(pi_vec), decreasing = TRUE)
+  } else {
+    order(alpha, decreasing = TRUE)
+  }
   inv_ord = order(ord)
 
   shape_vec = per_taxon(shape, ntaxa)
@@ -318,7 +423,16 @@ sim_microbiome = function(
     }
 
     target_taxa = if (is.null(covar_taxa)) {
-      which(class != class_names[1L])
+      cand = if (has_presence) {
+        which(class != class_names[1L] & pi_vec >= 0.1)
+      } else {
+        integer(0L)
+      }
+      if (length(cand) > 0L && length(cand) < taxa) {
+        cand
+      } else {
+        which(class != class_names[1L])
+      }
     } else {
       covar_taxa
     }
@@ -336,7 +450,7 @@ sim_microbiome = function(
   # expected log abundance of every taxon at every time point in each population
   truth = lapply(seq_along(n), function(g) alpha + trend + delta * (g == 2L))
 
-  # persistent individual effect and streamed stationary AR(1) within-individual process
+  # persistent individual effect and stationary AR(1) within-individual process
   if (sd_subject == 0) {
     subject = matrix(0, nrow = p, ncol = taxa)
   } else {
@@ -346,6 +460,22 @@ sim_microbiome = function(
 
   ar_t = if (sd_ar == 0) numeric(n_cells) else stats::rnorm(n_cells, sd = sd_ar)
   ar_sd = sd_ar * sqrt(1 - rho^2)
+
+  # optional latent presence layer: persistent carriage + stationary AR(1)
+  if (has_presence) {
+    threshold = rep(stats::qnorm(1 - pi_vec), each = p)
+    rho_z = rep(per_taxon(rho_presence, ntaxa), each = p)
+    innov_sd_z = sqrt(1 - rho_z^2)
+    tau_z = rep(per_taxon(subject_presence, ntaxa), each = p)
+    has_subj_z = any(tau_z > 0)
+    if (has_subj_z) {
+      wt_subj_z = sqrt(tau_z)
+      wt_ar_z = sqrt(1 - tau_z)
+      b_z = stats::rnorm(n_cells)
+    }
+    u_z = stats::rnorm(n_cells)
+    present = vector(mode = "list", length = time)
+  }
 
   timepoint = vector(mode = "list", length = time)
   log_depth0 = log(depth[1L])
@@ -362,7 +492,11 @@ sim_microbiome = function(
 
   for (t in seq_len(time)) {
     if (t > 1L) {
-      ar_t = if (ar_sd == 0) rho * ar_t else rho * ar_t + stats::rnorm(n_cells, sd = ar_sd)
+      ar_t = if (ar_sd == 0) {
+        rho * ar_t
+      } else {
+        rho * ar_t + stats::rnorm(n_cells, sd = ar_sd)
+      }
     }
 
     pop_mean = if (static_pop) {
@@ -378,7 +512,7 @@ sim_microbiome = function(
       eta = eta + (t - 1) * slope
     }
 
-    # Gamma overdispersion around the individual expected abundance exp(eta); Gamma(1, 1) == Exp(1)
+    # Gamma overdispersion around exp(eta); Gamma(1, 1) == Exp(1)
     gamma_draw = if (unit_shape) {
       stats::rexp(n_cells)
     } else {
@@ -386,36 +520,86 @@ sim_microbiome = function(
     }
     lambda = exp(eta) * gamma_draw
 
+    if (has_presence) {
+      if (t > 1L) {
+        u_z = rho_z * u_z + innov_sd_z * stats::rnorm(n_cells)
+      }
+      v_t = if (has_subj_z) wt_subj_z * b_z + wt_ar_z * u_z else u_z
+      z_t = v_t > threshold
+      lambda = lambda * z_t
+      present[[t]] = matrix(z_t, nrow = p, ncol = taxa)
+    }
+
     # independent sample-specific sequencing depth, followed by multinomial sampling
-    log_reads = if (depth_sd == 0) rep(log_depth0, p) else stats::rnorm(p, mean = log_depth0, sd = depth_sd)
+    log_reads = if (depth_sd == 0) {
+      rep(log_depth0, p)
+    } else {
+      stats::rnorm(p, mean = log_depth0, sd = depth_sd)
+    }
     reads = as.integer(pmax(1L, round(exp(log_reads))))
 
     t_lambda = t(lambda[, ord, drop = FALSE])
-    counts_ord = matrix(
-      unlist(
-        lapply(seq_len(p), function(x) stats::rmultinom(1L, size = reads[x], prob = t_lambda[, x])),
-        recursive = FALSE,
-        use.names = FALSE
-      ),
-      nrow = p,
-      ncol = taxa,
-      byrow = TRUE
-    )
+    if (has_presence) {
+      empty = colSums(t_lambda) == 0
+      if (any(empty)) {
+        warning(
+          sum(empty),
+          " sample(s) at time point ",
+          t,
+          " contain no present taxa and have zero reads",
+          call. = FALSE
+        )
+      }
+      counts_ord = matrix(
+        unlist(
+          lapply(seq_len(p), function(x) {
+            if (empty[x]) {
+              integer(taxa)
+            } else {
+              stats::rmultinom(1L, size = reads[x], prob = t_lambda[, x])
+            }
+          }),
+          recursive = FALSE,
+          use.names = FALSE
+        ),
+        nrow = p,
+        ncol = taxa,
+        byrow = TRUE
+      )
+    } else {
+      counts_ord = matrix(
+        unlist(
+          lapply(seq_len(p), function(x) {
+            stats::rmultinom(1L, size = reads[x], prob = t_lambda[, x])
+          }),
+          recursive = FALSE,
+          use.names = FALSE
+        ),
+        nrow = p,
+        ncol = taxa,
+        byrow = TRUE
+      )
+    }
     timepoint[[t]] = counts_ord[, inv_ord, drop = FALSE]
   }
 
   if (time == 1) {
     out = timepoint[[1]]
-    return(list(
+    res = list(
       count = out,
       compositional = transform_counts(out, transform, pseudocount = pseudocount),
       group = group,
       class = class,
       truth = truth
-    ))
+    )
+    if (has_presence) {
+      res$present = present[[1]]
+      res$truth_presence = pi_vec
+    }
+    return(res)
   }
 
-  list(
+  res = list(
     count = timepoint,
     compositional = lapply(
       timepoint,
@@ -427,6 +611,11 @@ sim_microbiome = function(
     class = class,
     truth = truth
   )
+  if (has_presence) {
+    res$present = present
+    res$truth_presence = pi_vec
+  }
+  res
 }
 
 #' Simulate Longitudinal Microbiome Trajectories
@@ -448,6 +637,9 @@ sim_trajectories = function(
   rho = 0.6,
   shape = 1,
   depth = c(20900, 0.33),
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
   trend_taxa = NULL,
   trend_size = NULL,
   effect = c("none", "level", "shape"),
@@ -471,6 +663,96 @@ sim_trajectories = function(
     rho = rho,
     shape = shape,
     depth = depth,
+    presence = presence,
+    rho_presence = rho_presence,
+    subject_presence = subject_presence,
+    trend_taxa = trend_taxa,
+    trend_size = trend_size,
+    effect = effect,
+    effect_taxa = effect_taxa,
+    effect_size = effect_size,
+    effect_sign = effect_sign,
+    beta = beta,
+    covar = covar,
+    covar_taxa = covar_taxa,
+    transform = transform,
+    pseudocount = pseudocount
+  )
+}
+
+#' Simulate a Longitudinal Microbiome Cohort
+#'
+#' Convenience wrapper around [sim_microbiome()] calibrated to the full prevalence, longitudinal persistence, and
+#' conditional abundance structure of the early-life nasopharyngeal microbiome Healthy Cohort (102 individuals across 13
+#' monthly visits, with 1860 latent taxa yielding roughly 1009 observed ASVs across transient, coloniser, common, and
+#' core classes).
+#'
+#' @name sim_cohort
+#' @inheritParams sim_microbiome
+#' @export
+sim_cohort = function(
+  n = 102,
+  taxa = 1860,
+  prop = c(transient = 0.9242, coloniser = 0.0656, common = 0.0075, core = 0.0027),
+  mean = list(36, 155, 460, c(12500, 2600, 1250, 1050, 950)),
+  time = 13,
+  sd_subject = 0.43,
+  sd_ar = 0.84,
+  rho = 0.68,
+  shape = 0.76,
+  depth = c(20900, 0.33),
+  presence = list(0.00067, 0.022, 0.185, c(0.96, 0.81, 0.78, 0.59, 0.59)),
+  rho_presence = 0.45,
+  subject_presence = 0.34,
+  trend_taxa = NULL,
+  trend_size = NULL,
+  effect = c("none", "level", "shape"),
+  effect_taxa = NULL,
+  effect_size = 0,
+  effect_sign = NULL,
+  beta = NULL,
+  covar = NULL,
+  covar_taxa = NULL,
+  transform = c("clr", "ilr", "tss"),
+  pseudocount = 1
+) {
+  ntaxa = class_counts(taxa, prop)
+  n_core = ntaxa[length(ntaxa)]
+  if (missing(mean) && n_core != 5L) {
+    mean[[4L]] = if (n_core == 0L) {
+      numeric(0L)
+    } else if (n_core == 1L) {
+      mean[[4L]][1L]
+    } else {
+      grid = seq(1, 5, length.out = n_core)
+      exp(stats::approx(seq_len(5L), log(mean[[4L]]), xout = grid)$y)
+    }
+  }
+  if (missing(presence) && n_core != 5L) {
+    presence[[4L]] = if (n_core == 0L) {
+      numeric(0L)
+    } else if (n_core == 1L) {
+      presence[[4L]][1L]
+    } else {
+      grid = seq(1, 5, length.out = n_core)
+      stats::approx(seq_len(5L), presence[[4L]], xout = grid)$y
+    }
+  }
+
+  sim_microbiome(
+    n = n,
+    taxa = taxa,
+    prop = prop,
+    mean = mean,
+    time = time,
+    sd_subject = sd_subject,
+    sd_ar = sd_ar,
+    rho = rho,
+    shape = shape,
+    depth = depth,
+    presence = presence,
+    rho_presence = rho_presence,
+    subject_presence = subject_presence,
     trend_taxa = trend_taxa,
     trend_size = trend_size,
     effect = effect,
