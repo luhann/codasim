@@ -8,7 +8,8 @@ calculations.
 
 `codasim` partitions taxa into baseline abundance classes (low, medium, and high abundance by default) to capture both the
 high sparsity of rare taxa and the presence of high-abundance core taxa. Within each sample, overdispersed latent abundances are
-generated from a log-normal Gamma mixture, and observed read counts are drawn via multinomial sampling at an independent sample-specific
+generated from a log-normal Gamma mixture, with an optional correlated presence/absence layer for modelling structural zeros and
+persistent colonisation across visits, and observed read counts are drawn via multinomial sampling at an independent sample-specific
 sequencing depth so that the resulting tables are genuinely compositional. For longitudinal studies, each individual
 follows a correlated trajectory over time combining a persistent individual-level random effect with a stationary
 first-order autoregressive process on the log-abundance scale, with optional shared temporal trends, group differences,
@@ -60,8 +61,19 @@ high-abundance taxa avoids shifting all rare taxa simultaneously, which would ot
 richness and alpha diversity. Shared temporal succession trends across all individuals can also be added via
 `trend_taxa` and `trend_size`.
 
-For convenience, `sim_trajectories()` wraps `sim_microbiome()` with default longitudinal settings calibrated to
-early-life nasopharyngeal microbiome trajectories (75 individuals across two groups, 100 taxa, and 12 time points):
+For convenience, `codasim` also provides two pre-calibrated longitudinal wrappers around `sim_microbiome()`:
+
+- `sim_cohort()` simulates a full sparse longitudinal nasopharyngeal microbiome cohort (102 individuals across 13 monthly
+  visits, 1860 latent taxa yielding roughly 1009 observed ASVs across transient, coloniser, common, and core classes)
+  using correlated presence/absence (`presence`, `rho_presence`, `subject_presence`) to reproduce empirical zero rates,
+  conditional abundances, and multi-month colonisation persistence:
+
+``` r
+cohort = sim_cohort()
+```
+
+- `sim_trajectories()` simulates filtered community trajectories (75 individuals across two groups, 100 taxa, and 12
+  monthly time points) suited to longitudinal compositional trajectory and functional data analyses:
 
 ``` r
 traj = sim_trajectories(effect = "shape", effect_taxa = 96:100, effect_size = 1)

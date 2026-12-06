@@ -87,3 +87,88 @@ expect_equal(as.vector(dist(x$compositional)), as.vector(dist(z)))
 traj = sim_trajectories()
 expect_equal(length(traj$count), 12L)
 expect_equal(dim(traj$count[[1]]), c(75L, 100L))
+
+# presence layer, per-class lists, and sim_cohort wrapper ==============================================================
+expect_false("present" %in% names(x))
+expect_false("present" %in% names(traj))
+
+# marginal presence matches pi at t = 1 and t > 1, and lag-k persistence matches latent Gaussian orthant probability
+bvn_cond = function(pi_val, r) {
+  c_th = qnorm(1 - pi_val)
+  s = sqrt(1 - r^2)
+  integrate(function(v) dnorm(v) * pnorm((r * v - c_th) / s), lower = c_th, upper = Inf)$value / pi_val
+}
+
+pi_low = 0.04
+rho_z = 0.60
+tau_z = 0.30
+s_pres = sim_microbiome(
+  n = 1500,
+  taxa = 50,
+  prop = c(rare = 0.80, core = 0.20),
+  mean = list(50, c(rep(2000, 9), 10000)),
+  time = 7,
+  presence = c(pi_low, 1),
+  rho_presence = c(rho_z, 0),
+  subject_presence = c(tau_z, 0)
+)
+expect_equal(unique(s_pres$class), c("rare", "core"))
+expect_equal(s_pres$truth_presence, c(rep(pi_low, 40), rep(1, 10)))
+
+rare_cols = s_pres$class == "rare"
+z1 = s_pres$present[[1]][, rare_cols]
+z2 = s_pres$present[[2]][, rare_cols]
+z7 = s_pres$present[[7]][, rare_cols]
+expect_true(abs(mean(z1) - pi_low) < 0.01)
+expect_true(abs(mean(z7) - pi_low) < 0.01)
+
+r_lag1 = tau_z + (1 - tau_z) * rho_z
+r_lag6 = tau_z + (1 - tau_z) * (rho_z^6)
+expect_true(abs(sum(z1 & z2) / sum(z1) - bvn_cond(pi_low, r_lag1)) < 0.03)
+expect_true(abs(sum(z1 & z7) / sum(z1) - bvn_cond(pi_low, r_lag6)) < 0.03)
+
+# absent cells are strictly structural zeros
+expect_true(all(s_pres$count[[1]][!s_pres$present[[1]]] == 0L))
+
+# rho_presence = 0 and subject_presence = 0 gives independent presence over time
+s_iid = sim_microbiome(
+  n = 1500,
+  taxa = 50,
+  prop = c(0.8, 0.2),
+  mean = c(50, 5000),
+  time = 2,
+  presence = c(0.05, 1)
+)
+r_iid = s_iid$class == "class_1"
+expect_true(abs(sum(s_iid$present[[1]][, r_iid] & s_iid$present[[2]][, r_iid]) / sum(s_iid$present[[1]][, r_iid]) - 0.05) < 0.02)
+
+# non-exact taxa * prop rounding preserves requested taxa count, and covar_taxa defaults to non-rare classes
+expect_equal(ncol(sim_microbiome(n = 5, taxa = 101, prop = c(0.33, 0.33, 0.34))$count), 101L)
+cov_df = data.frame(x = rnorm(20))
+expect_silent(sim_microbiome(
+  n = 20,
+  taxa = 100,
+  prop = c(transient = 0.85, coloniser = 0.10, common = 0.03, core = 0.02),
+  mean = c(20, 100, 400, 5000),
+  presence = c(0.002, 0.03, 0.25, 0.85),
+  time = 2,
+  beta = cov_df,
+  covar = 0.5
+))
+
+# empty-sample guard warns and avoids NaNs under all transformations
+expect_warning(e_tss <- sim_microbiome(n = 150, taxa = 8, prop = 1, mean = 1, presence = 0.05, transform = "tss"))
+expect_false(anyNA(e_tss$compositional))
+expect_true(is.integer(e_tss$count))
+
+# argument validation for presence parameters and per-class lists
+expect_error(sim_microbiome(n = 5, presence = 0))
+expect_error(sim_microbiome(n = 5, rho_presence = 1))
+expect_error(sim_microbiome(n = 5, subject_presence = -0.1))
+expect_error(sim_microbiome(n = 5, taxa = 20, prop = c(0.5, 0.5), mean = list(1, c(1, 2, 3))))
+
+# sim_cohort wrapper works at default and custom taxa sizes
+coh_small = sim_cohort(n = 15, taxa = 300, time = 3)
+expect_equal(length(coh_small$count), 3L)
+expect_equal(dim(coh_small$count[[1]]), c(15L, 300L))
+expect_true(mean(coh_small$count[[1]] == 0) > 0.95)

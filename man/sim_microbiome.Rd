@@ -15,6 +15,9 @@ sim_microbiome(
   rho = 0.6,
   shape = 1,
   depth = c(20900, 0.33),
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
   trend_taxa = NULL,
   trend_size = NULL,
   effect = c("none", "level", "shape"),
@@ -33,9 +36,10 @@ sim_microbiome(
 
 \item{taxa}{Number of microbial taxa to simulate.}
 
-\item{prop}{Proportion of taxa in the low, medium, and high abundance classes.}
+\item{prop}{Proportion of taxa in each abundance class (optionally named).}
 
-\item{mean}{Baseline relative abundance of each abundance class (or of each taxon).}
+\item{mean}{Baseline relative abundance conditional on presence, given once, once per class, once per taxon, or as a
+per-class list.}
 
 \item{time}{Number of time points to simulate.}
 
@@ -48,6 +52,15 @@ sim_microbiome(
 \item{shape}{Shape parameter of the Gamma overdispersion distribution (mean 1).}
 
 \item{depth}{Length two vector giving the median number of reads per sample and its log-scale standard deviation.}
+
+\item{presence}{Marginal probability \eqn{\pi_j \in (0, 1]} that taxon \eqn{j} is present in a sample, given once,
+once per class, once per taxon, or as a per-class list. \code{1} (default) switches the presence layer off.}
+
+\item{rho_presence}{Lag one autocorrelation \eqn{\rho_j^{(z)} \in [0, 1)} of within-individual presence, given once,
+once per class, once per taxon, or as a per-class list.}
+
+\item{subject_presence}{Proportion \eqn{\tau_j^{(z)} \in [0, 1)} of latent presence variance due to persistent
+individual carriage differences, given once, once per class, once per taxon, or as a per-class list.}
 
 \item{trend_taxa}{Indices of taxa that change over time in every individual.}
 
@@ -67,16 +80,18 @@ this is the root mean square difference over time.}
 
 \item{covar}{Optional numeric vector of log-scale slopes per time point matching the columns of \code{model.matrix} for \code{beta}.}
 
-\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to the medium and high abundance taxa
-(applying an identical shift to all taxa cancels out under compositional closure).}
+\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to non-rare taxa (\code{presence >= 0.1}
+outside the lowest abundance class).}
 
 \item{transform}{Compositional transformation applied to simulated counts: \code{"clr"}, \code{"ilr"}, or \code{"tss"}.}
 
 \item{pseudocount}{Positive pseudocount added to counts before log-ratio transformation.}
 }
 \value{
-A list with \code{count}, \code{compositional}, \code{group}, \code{class}, and \code{truth}. When \code{time == 1}, \code{count} and
-\code{compositional} are matrices; when \code{time > 1}, they are lists of matrices (one per time point).
+A list with \code{count}, \code{compositional}, \code{group}, \code{class}, and \code{truth} (conditional log baseline abundance).
+When \code{time == 1}, \code{count} and \code{compositional} are matrices; when \code{time > 1}, they are lists of matrices (one per
+time point). When any \code{presence < 1}, the list also includes \code{present} (logical presence indicators \eqn{Z_{ijt}}
+distinguishing structural from sampling zeros) and \code{truth_presence} (\eqn{\pi_j}).
 }
 \description{
 Simulates cross-sectional or longitudinal microbiome sequencing data in which every individual has their own
@@ -89,7 +104,16 @@ where \eqn{\alpha_j} is the log baseline abundance, \eqn{b_{ij}} is a persistent
 is a stationary first-order autoregressive process within each individual, \eqn{m_j(t)} is an optional shared
 temporal trend, \eqn{g_i \delta_j(t)} is an optional difference between populations (constant in level or varying
 in trajectory shape), and \eqn{(t - 1)\mathbf{x}_i^\top\boldsymbol{\beta}} is an optional covariate slope.
-Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = \exp(\eta_{ijt}) G_{ijt}} with
+Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = Z_{ijt} \exp(\eta_{ijt}) G_{ijt}} with
 \eqn{G_{ijt} \sim \mathrm{Gamma}(\kappa, 1/\kappa)}, and sequencing read counts are drawn from a multinomial
 distribution with sample-specific log-normal library depth independent of latent abundance.
+
+Optional taxon presence is governed by \eqn{Z_{ijt} = \mathbf{1}\{v_{ijt} > \Phi^{-1}(1 - \pi_j)\}}, where
+\eqn{v_{ijt} = \sqrt{\tau_j^{(z)}}\, b_{ij}^{(z)} + \sqrt{1 - \tau_j^{(z)}}\, u_{ijt}^{(z)}} combines a persistent
+individual carriage propensity \eqn{b_{ij}^{(z)} \sim \mathcal{N}(0, 1)} with a unit-variance stationary AR(1)
+process \eqn{u_{ijt}^{(z)}} having lag-one autocorrelation \eqn{\rho_j^{(z)}}. This preserves exact marginal presence
+probability \eqn{\Pr(Z_{ijt} = 1) = \pi_j} at every time point while inducing within-individual lag-\eqn{k} latent
+correlation \eqn{\tau_j^{(z)} + (1 - \tau_j^{(z)})(\rho_j^{(z)})^k}. When \code{presence = 1} (the default), all taxa are
+always present, no extra random numbers are drawn, and output is bit-identical to simulations without a presence
+layer.
 }
