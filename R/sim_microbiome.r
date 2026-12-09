@@ -23,6 +23,9 @@
 #' @param effect_taxa Indices of taxa that differ between populations.
 #' @param effect_size Log-scale size of the population difference.
 #' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`.
+#' @param covar Optional `data.frame` of individual-level covariates (one row per simulated individual).
+#' @param beta Optional numeric vector of log-scale regression coefficients matching `model.matrix` for `covar`.
+#' @param covar_taxa Indices of taxa affected by `covar` and `beta`.
 #' @param pseudocount Positive pseudocount added before log-ratio transformations.
 sim_setup = function(
   n,
@@ -44,6 +47,9 @@ sim_setup = function(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
+  covar = NULL,
+  beta = NULL,
+  covar_taxa = NULL,
   pseudocount = 1
 ) {
   if (!is.numeric(n) || anyNA(n) || length(n) < 1L || length(n) > 2L || any(n < 1)) {
@@ -167,6 +173,29 @@ sim_setup = function(
     stop("effect_sign must contain only -1 or 1", call. = FALSE)
   }
 
+  if (xor(is.null(covar), is.null(beta))) {
+    stop("covar and beta must both be supplied or both be NULL", call. = FALSE)
+  }
+
+  if (!is.null(covar)) {
+    if (!is.data.frame(covar) || ncol(covar) < 1L || nrow(covar) != sum(n)) {
+      stop("covar must be a non-empty data.frame with sum(n) rows", call. = FALSE)
+    }
+    if (
+      !is.numeric(beta) ||
+        !is.null(dim(beta)) ||
+        length(beta) < 1L ||
+        anyNA(beta) ||
+        !all(is.finite(beta))
+    ) {
+      stop("beta must be a finite numeric vector", call. = FALSE)
+    }
+  }
+
+  if (!is.null(covar_taxa) && !valid_idx(covar_taxa)) {
+    stop("covar_taxa must contain unique integer indices in 1:taxa", call. = FALSE)
+  }
+
   if (length(pseudocount) != 1 || pseudocount <= 0) {
     stop("pseudocount must be a single positive number", call. = FALSE)
   }
@@ -264,12 +293,13 @@ transform_counts = function(x, transform, pseudocount = 1) {
 #' Simulates cross-sectional or longitudinal microbiome sequencing data in which every individual has their own
 #' latent log-abundance trajectory for each taxon:
 #'
-#' \deqn{\eta_{ijt} = \alpha_j + b_{ij} + u_{ijt} + m_j(t) + g_i \delta_j(t) + (t - 1) \mathbf{x}_i^\top \boldsymbol{\beta}}
+#' \deqn{\eta_{ijt} = \alpha_j + b_{ij} + u_{ijt} + m_j(t) + g_i \delta_j(t) + \mathbf{x}_i^\top \boldsymbol{\beta}_j}
 #'
 #' where \eqn{\alpha_j} is the log baseline abundance, \eqn{b_{ij}} is a persistent individual effect, \eqn{u_{ijt}}
 #' is a stationary first-order autoregressive process within each individual, \eqn{m_j(t)} is an optional shared
 #' temporal trend, \eqn{g_i \delta_j(t)} is an optional difference between populations (constant in level or varying
-#' in trajectory shape), and \eqn{(t - 1)\mathbf{x}_i^\top\boldsymbol{\beta}} is an optional covariate slope.
+#' in trajectory shape), and \eqn{\mathbf{x}_i^\top\boldsymbol{\beta}_j} is an optional individual-level covariate
+#' shift on selected taxa.
 #' Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = Z_{ijt} \exp(\eta_{ijt}) G_{ijt}} with
 #' \eqn{G_{ijt} \sim \mathrm{Gamma}(\kappa, 1/\kappa)}, and sequencing read counts are drawn from a multinomial
 #' distribution with sample-specific log-normal library depth independent of latent abundance.
@@ -309,16 +339,19 @@ transform_counts = function(x, transform, pseudocount = 1) {
 #' @param effect_size Log-scale magnitude of the difference (scalar or vector matching `effect_taxa`). For `"shape"`
 #'   this is the root mean square difference over time.
 #' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`. Defaults to alternating `+1, -1`.
-#' @param beta Optional `data.frame` of individual-level covariates (one row per simulated individual).
-#' @param covar Optional numeric vector of log-scale slopes per time point matching the columns of `model.matrix` for `beta`.
-#' @param covar_taxa Indices of taxa affected by `beta` and `covar`. Defaults to non-rare taxa (`presence >= 0.1`
+#' @param covar Optional `data.frame` of individual-level covariates (one row per simulated individual).
+#' @param beta Optional numeric vector of log-scale regression coefficients matching the columns of `model.matrix` for
+#'   `covar` (applied uniformly across `covar_taxa`).
+#' @param covar_taxa Indices of taxa affected by `covar` and `beta`. Defaults to non-rare taxa (`presence >= 0.1`
 #'   outside the lowest abundance class).
 #' @param transform Compositional transformation applied to simulated counts: `"clr"`, `"ilr"`, or `"tss"`.
 #' @param pseudocount Positive pseudocount added to counts before log-ratio transformation.
 #' @return A list with `count`, `compositional`, `group`, `class`, and `truth` (conditional log baseline abundance).
 #'   When `time == 1`, `count` and `compositional` are matrices; when `time > 1`, they are lists of matrices (one per
-#'   time point). When any `presence < 1`, the list also includes `present` (logical presence indicators \eqn{Z_{ijt}}
-#'   distinguishing structural from sampling zeros) and `truth_presence` (\eqn{\pi_j}).
+#'   time point). When `covar` and `beta` are supplied, the list also includes `truth_covar` (the `sum(n) x taxa`
+#'   matrix of individual log-scale covariate shifts \eqn{\mathbf{x}_i^\top \boldsymbol{\beta}_j}). When any
+#'   `presence < 1`, the list also includes `present` (logical presence indicators \eqn{Z_{ijt}} distinguishing
+#'   structural from sampling zeros) and `truth_presence` (\eqn{\pi_j}).
 #' @export
 sim_microbiome = function(
   n = 100,
@@ -340,8 +373,8 @@ sim_microbiome = function(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
-  beta = NULL,
   covar = NULL,
+  beta = NULL,
   covar_taxa = NULL,
   transform = c("clr", "ilr", "tss"),
   pseudocount = 1
@@ -369,6 +402,9 @@ sim_microbiome = function(
     effect_taxa = effect_taxa,
     effect_size = effect_size,
     effect_sign = effect_sign,
+    covar = covar,
+    beta = beta,
+    covar_taxa = covar_taxa,
     pseudocount = pseudocount
   )
 
@@ -439,23 +475,13 @@ sim_microbiome = function(
     }
   }
 
-  # optional individual-level covariate slope on log scale for selected taxa
-  has_slope = !is.null(beta) && !is.null(covar)
-  if (has_slope) {
-    if (nrow(beta) != p) {
-      stop("Number of rows in beta must equal sum(n)", call. = FALSE)
-    }
-
+  # optional individual-level covariate shift on log scale for selected taxa
+  has_covar = !is.null(covar)
+  if (has_covar) {
     design = stats::model.matrix(
-      stats::reformulate(colnames(beta), intercept = FALSE),
-      data = beta
+      stats::reformulate(colnames(covar), intercept = FALSE),
+      data = covar
     )
-    if (length(covar) != ncol(design)) {
-      stop(
-        "Length of covar does not match ncol in model.matrix(beta)",
-        call. = FALSE
-      )
-    }
 
     target_taxa = if (is.null(covar_taxa)) {
       cand = if (has_presence) {
@@ -469,7 +495,7 @@ sim_microbiome = function(
         which(class != class_names[1L])
       }
     } else {
-      covar_taxa
+      as.integer(covar_taxa)
     }
     if (length(target_taxa) == 0L || length(target_taxa) == taxa) {
       stop(
@@ -478,8 +504,15 @@ sim_microbiome = function(
       )
     }
 
-    slope = matrix(0, nrow = p, ncol = taxa)
-    slope[, target_taxa] = drop(design %*% covar)
+    if (length(beta) != ncol(design)) {
+      stop(
+        "Length of beta does not match ncol in model.matrix(covar)",
+        call. = FALSE
+      )
+    }
+
+    covar_shift = matrix(0, nrow = p, ncol = taxa)
+    covar_shift[, target_taxa] = drop(design %*% beta)
   }
 
   # expected log abundance of every taxon at every time point in each population
@@ -543,8 +576,8 @@ sim_microbiome = function(
     }
 
     eta = (subject + ar_t) + pop_mean
-    if (has_slope) {
-      eta = eta + (t - 1) * slope
+    if (has_covar) {
+      eta = eta + covar_shift
     }
 
     # Gamma overdispersion around exp(eta); Gamma(1, 1) == Exp(1)
@@ -627,6 +660,9 @@ sim_microbiome = function(
       class = class,
       truth = truth
     )
+    if (has_covar) {
+      res$truth_covar = covar_shift
+    }
     if (has_presence) {
       res$present = present[[1]]
       res$truth_presence = pi_vec
@@ -646,6 +682,9 @@ sim_microbiome = function(
     class = class,
     truth = truth
   )
+  if (has_covar) {
+    res$truth_covar = covar_shift
+  }
   if (has_presence) {
     res$present = present
     res$truth_presence = pi_vec
@@ -681,8 +720,8 @@ sim_trajectories = function(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
-  beta = NULL,
   covar = NULL,
+  beta = NULL,
   covar_taxa = NULL,
   transform = c("clr", "ilr", "tss"),
   pseudocount = 10
@@ -707,8 +746,8 @@ sim_trajectories = function(
     effect_taxa = effect_taxa,
     effect_size = effect_size,
     effect_sign = effect_sign,
-    beta = beta,
     covar = covar,
+    beta = beta,
     covar_taxa = covar_taxa,
     transform = transform,
     pseudocount = pseudocount
@@ -745,8 +784,8 @@ sim_cohort = function(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
-  beta = NULL,
   covar = NULL,
+  beta = NULL,
   covar_taxa = NULL,
   transform = c("clr", "ilr", "tss"),
   pseudocount = 1
@@ -794,8 +833,8 @@ sim_cohort = function(
     effect_taxa = effect_taxa,
     effect_size = effect_size,
     effect_sign = effect_sign,
-    beta = beta,
     covar = covar,
+    beta = beta,
     covar_taxa = covar_taxa,
     transform = transform,
     pseudocount = pseudocount

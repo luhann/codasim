@@ -24,8 +24,8 @@ sim_microbiome(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
-  beta = NULL,
   covar = NULL,
+  beta = NULL,
   covar_taxa = NULL,
   transform = c("clr", "ilr", "tss"),
   pseudocount = 1
@@ -76,11 +76,12 @@ this is the root mean square difference over time.}
 
 \item{effect_sign}{Optional vector of signs (\code{+1}/\code{-1}) for \code{effect_taxa}. Defaults to alternating \verb{+1, -1}.}
 
-\item{beta}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
+\item{covar}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
 
-\item{covar}{Optional numeric vector of log-scale slopes per time point matching the columns of \code{model.matrix} for \code{beta}.}
+\item{beta}{Optional numeric vector of log-scale regression coefficients matching the columns of \code{model.matrix} for
+\code{covar} (applied uniformly across \code{covar_taxa}).}
 
-\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to non-rare taxa (\code{presence >= 0.1}
+\item{covar_taxa}{Indices of taxa affected by \code{covar} and \code{beta}. Defaults to non-rare taxa (\code{presence >= 0.1}
 outside the lowest abundance class).}
 
 \item{transform}{Compositional transformation applied to simulated counts: \code{"clr"}, \code{"ilr"}, or \code{"tss"}.}
@@ -90,20 +91,23 @@ outside the lowest abundance class).}
 \value{
 A list with \code{count}, \code{compositional}, \code{group}, \code{class}, and \code{truth} (conditional log baseline abundance).
 When \code{time == 1}, \code{count} and \code{compositional} are matrices; when \code{time > 1}, they are lists of matrices (one per
-time point). When any \code{presence < 1}, the list also includes \code{present} (logical presence indicators \eqn{Z_{ijt}}
-distinguishing structural from sampling zeros) and \code{truth_presence} (\eqn{\pi_j}).
+time point). When \code{covar} and \code{beta} are supplied, the list also includes \code{truth_covar} (the \verb{sum(n) x taxa}
+matrix of individual log-scale covariate shifts \eqn{\mathbf{x}_i^\top \boldsymbol{\beta}_j}). When any
+\code{presence < 1}, the list also includes \code{present} (logical presence indicators \eqn{Z_{ijt}} distinguishing
+structural from sampling zeros) and \code{truth_presence} (\eqn{\pi_j}).
 }
 \description{
 Simulates cross-sectional or longitudinal microbiome sequencing data in which every individual has their own
 latent log-abundance trajectory for each taxon:
 }
 \details{
-\deqn{\eta_{ijt} = \alpha_j + b_{ij} + u_{ijt} + m_j(t) + g_i \delta_j(t) + (t - 1) \mathbf{x}_i^\top \boldsymbol{\beta}}
+\deqn{\eta_{ijt} = \alpha_j + b_{ij} + u_{ijt} + m_j(t) + g_i \delta_j(t) + \mathbf{x}_i^\top \boldsymbol{\beta}_j}
 
 where \eqn{\alpha_j} is the log baseline abundance, \eqn{b_{ij}} is a persistent individual effect, \eqn{u_{ijt}}
 is a stationary first-order autoregressive process within each individual, \eqn{m_j(t)} is an optional shared
 temporal trend, \eqn{g_i \delta_j(t)} is an optional difference between populations (constant in level or varying
-in trajectory shape), and \eqn{(t - 1)\mathbf{x}_i^\top\boldsymbol{\beta}} is an optional covariate slope.
+in trajectory shape), and \eqn{\mathbf{x}_i^\top\boldsymbol{\beta}_j} is an optional individual-level covariate
+shift on selected taxa.
 Overdispersed latent abundances are drawn as \eqn{\lambda_{ijt} = Z_{ijt} \exp(\eta_{ijt}) G_{ijt}} with
 \eqn{G_{ijt} \sim \mathrm{Gamma}(\kappa, 1/\kappa)}, and sequencing read counts are drawn from a multinomial
 distribution with sample-specific log-normal library depth independent of latent abundance.

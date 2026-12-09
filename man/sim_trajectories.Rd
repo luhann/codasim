@@ -24,8 +24,8 @@ sim_trajectories(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
-  beta = NULL,
   covar = NULL,
+  beta = NULL,
   covar_taxa = NULL,
   transform = c("clr", "ilr", "tss"),
   pseudocount = 10
@@ -76,11 +76,12 @@ this is the root mean square difference over time.}
 
 \item{effect_sign}{Optional vector of signs (\code{+1}/\code{-1}) for \code{effect_taxa}. Defaults to alternating \verb{+1, -1}.}
 
-\item{beta}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
+\item{covar}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
 
-\item{covar}{Optional numeric vector of log-scale slopes per time point matching the columns of \code{model.matrix} for \code{beta}.}
+\item{beta}{Optional numeric vector of log-scale regression coefficients matching the columns of \code{model.matrix} for
+\code{covar} (applied uniformly across \code{covar_taxa}).}
 
-\item{covar_taxa}{Indices of taxa affected by \code{beta} and \code{covar}. Defaults to non-rare taxa (\code{presence >= 0.1}
+\item{covar_taxa}{Indices of taxa affected by \code{covar} and \code{beta}. Defaults to non-rare taxa (\code{presence >= 0.1}
 outside the lowest abundance class).}
 
 \item{transform}{Compositional transformation applied to simulated counts: \code{"clr"}, \code{"ilr"}, or \code{"tss"}.}
