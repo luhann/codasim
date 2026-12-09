@@ -15,15 +15,16 @@ sim_setup(
   rho,
   shape,
   depth,
-  presence,
-  rho_presence,
-  subject_presence,
-  trend_taxa,
-  trend_size,
-  effect,
-  effect_taxa,
-  effect_size,
-  pseudocount
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
+  trend_taxa = NULL,
+  trend_size = NULL,
+  effect = "none",
+  effect_taxa = NULL,
+  effect_size = 0,
+  effect_sign = NULL,
+  pseudocount = 1
 )
 }
 \arguments{
@@ -63,6 +64,8 @@ sim_setup(
 \item{effect_taxa}{Indices of taxa that differ between populations.}
 
 \item{effect_size}{Log-scale size of the population difference.}
+
+\item{effect_sign}{Optional vector of signs (\code{+1}/\code{-1}) for \code{effect_taxa}.}
 
 \item{pseudocount}{Positive pseudocount added before log-ratio transformations.}
 }
