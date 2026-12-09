@@ -56,7 +56,7 @@ sim_long = sim_microbiome(
 )
 ```
 
-Applying differential abundance or covariate effects (`beta` and `covar`, via `covar_taxa`) to selected medium- and
+Applying differential abundance or covariate effects (`covar` and `beta`, via `covar_taxa`) to selected medium- and
 high-abundance taxa avoids shifting all rare taxa simultaneously, which would otherwise artificially inflate species
 richness and alpha diversity. Shared temporal succession trends across all individuals can also be added via
 `trend_taxa` and `trend_size`.

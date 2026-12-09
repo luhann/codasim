@@ -24,6 +24,9 @@ sim_setup(
   effect_taxa = NULL,
   effect_size = 0,
   effect_sign = NULL,
+  covar = NULL,
+  beta = NULL,
+  covar_taxa = NULL,
   pseudocount = 1
 )
 }
@@ -66,6 +69,12 @@ sim_setup(
 \item{effect_size}{Log-scale size of the population difference.}
 
 \item{effect_sign}{Optional vector of signs (\code{+1}/\code{-1}) for \code{effect_taxa}.}
+
+\item{covar}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
+
+\item{beta}{Optional numeric vector of log-scale regression coefficients matching \code{model.matrix} for \code{covar}.}
+
+\item{covar_taxa}{Indices of taxa affected by \code{covar} and \code{beta}.}
 
 \item{pseudocount}{Positive pseudocount added before log-ratio transformations.}
 }

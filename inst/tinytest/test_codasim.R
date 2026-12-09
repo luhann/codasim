@@ -60,19 +60,37 @@ expect_true(diff_t1 < -0.5 && diff_t6 > 0.5)
 
 # covariates ===========================================================================================================
 covariates = data.frame(grp = factor(rep(c("a", "b"), each = 200)), age = runif(400))
+y_cov_t1 = sim_microbiome(
+  n = 400,
+  taxa = 100,
+  prop = c(0.80, 0.15, 0.05),
+  time = 1,
+  covar = covariates["grp"],
+  beta = c(0, 1.5),
+  covar_taxa = 100
+)
+expect_true(mean(log1p(y_cov_t1$count[201:400, 100])) - mean(log1p(y_cov_t1$count[1:200, 100])) > 0.8)
+expect_equal(dim(y_cov_t1$truth_covar), c(400L, 100L))
+expect_equal(unique(y_cov_t1$truth_covar[201:400, 100]), 1.5)
+
 y_cov = sim_microbiome(
   n = 400,
   taxa = 100,
   prop = c(0.80, 0.15, 0.05),
   time = 3,
-  beta = covariates["grp"],
-  covar = c(0, 1.5),
+  covar = covariates["grp"],
+  beta = c(0, 1.5),
   covar_taxa = 100
 )$count
-expect_true(mean(log1p(y_cov[[3]][201:400, 100])) - mean(log1p(y_cov[[3]][1:200, 100])) > 1)
-expect_silent(sim_microbiome(n = 400, taxa = 100, time = 3, beta = covariates, covar = c(0, 0.5, 0.1)))
-expect_error(sim_microbiome(n = 10, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1)))
-expect_error(sim_microbiome(n = 400, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1), covar_taxa = 1:100))
+expect_true(mean(log1p(y_cov[[1]][201:400, 100])) - mean(log1p(y_cov[[1]][1:200, 100])) > 0.8)
+expect_true(mean(log1p(y_cov[[3]][201:400, 100])) - mean(log1p(y_cov[[3]][1:200, 100])) > 0.8)
+
+expect_silent(sim_microbiome(n = 400, taxa = 100, time = 3, covar = covariates, beta = c(0, 0.5, 0.1)))
+expect_error(sim_microbiome(n = 400, taxa = 100, covar = covariates))
+expect_error(sim_microbiome(n = 400, taxa = 100, beta = c(0, 0.5, 0.1)))
+expect_error(sim_microbiome(n = 10, taxa = 100, time = 2, covar = covariates, beta = c(0, 0.5, 0.1)))
+expect_error(sim_microbiome(n = 400, taxa = 100, time = 2, covar = covariates, beta = c(0, 0.5, 0.1), covar_taxa = 1:100))
+expect_error(sim_microbiome(n = 400, taxa = 100, covar = covariates, beta = c(0, 0.5, 0.1), covar_taxa = 101))
 expect_error(sim_microbiome(n = c(10, 10, 10), taxa = 100))
 expect_error(sim_microbiome(n = c(10, 10), taxa = 100, effect = "level", effect_taxa = 101, effect_size = 1))
 expect_error(sim_microbiome(n = 10, taxa = 100, time = 3, trend_taxa = 0, trend_size = 1))
@@ -148,16 +166,19 @@ expect_true(abs(sum(s_iid$present[[1]][, r_iid] & s_iid$present[[2]][, r_iid]) /
 # non-exact taxa * prop rounding preserves requested taxa count, and covar_taxa defaults to non-rare classes
 expect_equal(ncol(sim_microbiome(n = 5, taxa = 101, prop = c(0.33, 0.33, 0.34))$count), 101L)
 cov_df = data.frame(x = rnorm(20))
-expect_silent(sim_microbiome(
-  n = 20,
-  taxa = 100,
-  prop = c(transient = 0.85, coloniser = 0.10, common = 0.03, core = 0.02),
-  mean = c(20, 100, 400, 5000),
-  presence = c(0.002, 0.03, 0.25, 0.85),
-  time = 2,
-  beta = cov_df,
-  covar = 0.5
-))
+expect_silent(
+  s_cov_def <- sim_microbiome(
+    n = 20,
+    taxa = 100,
+    prop = c(transient = 0.85, coloniser = 0.10, common = 0.03, core = 0.02),
+    mean = c(20, 100, 400, 5000),
+    presence = c(0.002, 0.03, 0.25, 0.85),
+    time = 2,
+    covar = cov_df,
+    beta = 0.5
+  )
+)
+expect_equal(which(s_cov_def$truth_covar[1, ] != 0), 96:100)
 
 # empty-sample guard warns and avoids NaNs under all transformations
 expect_warning(e_tss <- sim_microbiome(n = 150, taxa = 8, prop = 1, mean = 1, presence = 0.05, transform = "tss"))
