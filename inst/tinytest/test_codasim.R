@@ -73,6 +73,9 @@ expect_true(mean(log1p(y_cov[[3]][201:400, 100])) - mean(log1p(y_cov[[3]][1:200,
 expect_silent(sim_microbiome(n = 400, taxa = 100, time = 3, beta = covariates, covar = c(0, 0.5, 0.1)))
 expect_error(sim_microbiome(n = 10, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1)))
 expect_error(sim_microbiome(n = 400, taxa = 100, time = 2, beta = covariates, covar = c(0, 0.5, 0.1), covar_taxa = 1:100))
+expect_error(sim_microbiome(n = c(10, 10, 10), taxa = 100))
+expect_error(sim_microbiome(n = c(10, 10), taxa = 100, effect = "level", effect_taxa = 101, effect_size = 1))
+expect_error(sim_microbiome(n = 10, taxa = 100, time = 3, trend_taxa = 0, trend_size = 1))
 
 # transformations & sim_trajectories wrapper ===========================================================================
 x = sim_microbiome(n = 20, taxa = 100, transform = "ilr", pseudocount = 10)

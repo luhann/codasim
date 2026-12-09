@@ -22,6 +22,7 @@
 #' @param effect Type of population difference: `"none"`, `"level"`, or `"shape"`.
 #' @param effect_taxa Indices of taxa that differ between populations.
 #' @param effect_size Log-scale size of the population difference.
+#' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`.
 #' @param pseudocount Positive pseudocount added before log-ratio transformations.
 sim_setup = function(
   n,
@@ -34,18 +35,19 @@ sim_setup = function(
   rho,
   shape,
   depth,
-  presence,
-  rho_presence,
-  subject_presence,
-  trend_taxa,
-  trend_size,
-  effect,
-  effect_taxa,
-  effect_size,
-  pseudocount
+  presence = 1,
+  rho_presence = 0,
+  subject_presence = 0,
+  trend_taxa = NULL,
+  trend_size = NULL,
+  effect = "none",
+  effect_taxa = NULL,
+  effect_size = 0,
+  effect_sign = NULL,
+  pseudocount = 1
 ) {
-  if (length(n) < 1 || any(n < 1)) {
-    stop("n must contain positive population sizes", call. = FALSE)
+  if (!is.numeric(n) || anyNA(n) || length(n) < 1L || length(n) > 2L || any(n < 1)) {
+    stop("n must contain 1 or 2 positive population sizes", call. = FALSE)
   }
 
   if (length(prop) < 1 || any(prop < 0) || sum(prop) <= 0) {
@@ -57,8 +59,15 @@ sim_setup = function(
   }
 
   ntaxa = class_counts(taxa, prop)
-  if (sum(ntaxa) < 1L) {
+  total_taxa = sum(ntaxa)
+  if (total_taxa < 1L) {
     stop("taxa and prop must yield at least one simulated taxon", call. = FALSE)
+  }
+  valid_idx = function(idx) {
+    is.numeric(idx) &&
+      !anyNA(idx) &&
+      all(idx >= 1 & idx <= total_taxa & idx == as.integer(idx)) &&
+      !anyDuplicated(idx)
   }
 
   if (!valid_per_taxon(mean, ntaxa, function(v) all(v > 0))) {
@@ -115,8 +124,22 @@ sim_setup = function(
     )
   }
 
-  if (length(trend_taxa) != length(trend_size)) {
-    stop("trend_size needs one value for each taxon in trend_taxa", call. = FALSE)
+  if (!is.null(trend_taxa) && !valid_idx(trend_taxa)) {
+    stop("trend_taxa must contain unique integer indices in 1:taxa", call. = FALSE)
+  }
+
+  if (
+    length(trend_taxa) != length(trend_size) ||
+      (!is.null(trend_size) && (!is.numeric(trend_size) || anyNA(trend_size)))
+  ) {
+    stop(
+      "trend_size needs one numeric value for each taxon in trend_taxa",
+      call. = FALSE
+    )
+  }
+
+  if (!is.null(effect_taxa) && !valid_idx(effect_taxa)) {
+    stop("effect_taxa must contain unique integer indices in 1:taxa", call. = FALSE)
   }
 
   if (effect == "shape" && time < 2) {
@@ -125,12 +148,23 @@ sim_setup = function(
 
   if (
     length(effect_taxa) > 0 &&
-      !(length(effect_size) %in% c(1, length(effect_taxa)))
+      (!is.numeric(effect_size) ||
+        anyNA(effect_size) ||
+        !(length(effect_size) %in% c(1, length(effect_taxa))))
   ) {
     stop(
       "effect_size must have length 1 or match length(effect_taxa)",
       call. = FALSE
     )
+  }
+
+  if (
+    !is.null(effect_sign) &&
+      (!is.numeric(effect_sign) ||
+        anyNA(effect_sign) ||
+        !all(effect_sign %in% c(-1, 1)))
+  ) {
+    stop("effect_sign must contain only -1 or 1", call. = FALSE)
   }
 
   if (length(pseudocount) != 1 || pseudocount <= 0) {
@@ -334,6 +368,7 @@ sim_microbiome = function(
     effect = effect,
     effect_taxa = effect_taxa,
     effect_size = effect_size,
+    effect_sign = effect_sign,
     pseudocount = pseudocount
   )
 
