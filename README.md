@@ -51,3 +51,21 @@ Applying differential abundance or covariate effects (`covar` and `beta`, via `c
 high-abundance taxa avoids shifting all rare taxa simultaneously, which would otherwise artificially inflate species
 richness and alpha diversity. Shared temporal succession trends across all individuals can also be added via
 `trend_taxa` and `trend_size`.
+
+### Calibrating to an empirical dataset
+
+`calibrate_cohort()` estimates `sim_microbiome()` parameters directly from an empirical count matrix, and `sim_calibrated()`
+simulates new cross-sectional or longitudinal studies from the fitted community with optional sample-size or differential-abundance
+overrides:
+
+``` r
+cal = calibrate_cohort(counts, subject = meta$subject_id, time = meta$visit_day, step = 30)
+sim_power = sim_calibrated(
+  cal,
+  n = c(200, 200),
+  time = 1,
+  effect = "level",
+  effect_taxa = which(cal$class == "core"),
+  effect_size = log(2)
+)
+```
