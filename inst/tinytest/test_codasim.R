@@ -85,7 +85,59 @@ y_cov = sim_microbiome(
 expect_true(mean(log1p(y_cov[[1]][201:400, 100])) - mean(log1p(y_cov[[1]][1:200, 100])) > 0.8)
 expect_true(mean(log1p(y_cov[[3]][201:400, 100])) - mean(log1p(y_cov[[3]][1:200, 100])) > 0.8)
 
-expect_silent(sim_microbiome(n = 400, taxa = 100, time = 3, covar = covariates, beta = c(0, 0.5, 0.1)))
+expect_warning(
+  sim_microbiome(n = 400, taxa = 100, time = 3, covar = covariates, beta = c(0, 0.5, 0.1)),
+  "compositional closure"
+)
+expect_silent(
+  sim_microbiome(n = 400, taxa = 100, time = 3, covar = covariates, beta = c(0, 0.5, 0.1), covar_taxa = 98:99)
+)
+
+# taxon-specific matrix beta: balanced shifts across >50% of baseline abundance do not warn
+beta_bal = rbind(
+  grpa = c(0, 0, 0, 0),
+  grpb = c(1.2, -1.2, 1.2, -1.2),
+  age = c(0.4, 0, -0.4, 0)
+)
+expect_silent(
+  y_cov_bal <- sim_microbiome(
+    n = 400,
+    taxa = 100,
+    prop = c(0.80, 0.15, 0.05),
+    time = 1,
+    covar = covariates,
+    beta = beta_bal,
+    covar_taxa = 97:100
+  )
+)
+expect_equal(
+  y_cov_bal$truth_covar[, 97:100],
+  unname(model.matrix(~ 0 + grp + age, data = covariates) %*% beta_bal)
+)
+expect_true(mean(log1p(y_cov_bal$count[201:400, 97])) - mean(log1p(y_cov_bal$count[1:200, 97])) > 0.6)
+expect_true(mean(log1p(y_cov_bal$count[201:400, 98])) - mean(log1p(y_cov_bal$count[1:200, 98])) < -0.6)
+
+# net-imbalanced matrix beta covering >50% of baseline abundance still warns
+expect_warning(
+  sim_microbiome(
+    n = 100,
+    taxa = 100,
+    prop = c(0.80, 0.15, 0.05),
+    covar = data.frame(x = rnorm(100)),
+    beta = matrix(c(1, 1, 1, 1), nrow = 1),
+    covar_taxa = 97:100
+  ),
+  "compositional closure"
+)
+expect_error(
+  sim_microbiome(n = 400, taxa = 100, covar = covariates, beta = matrix(0.5, nrow = 2, ncol = 2), covar_taxa = 99:100)
+)
+expect_error(
+  sim_microbiome(n = 400, taxa = 100, covar = covariates, beta = matrix(0.5, nrow = 3, ncol = 3), covar_taxa = 99:100)
+)
+expect_error(
+  sim_microbiome(n = 400, taxa = 100, covar = covariates, beta = array(0.5, dim = c(3, 2, 1)), covar_taxa = 99:100)
+)
 expect_error(sim_microbiome(n = 400, taxa = 100, covar = covariates))
 expect_error(sim_microbiome(n = 400, taxa = 100, beta = c(0, 0.5, 0.1)))
 expect_error(sim_microbiome(n = 10, taxa = 100, time = 2, covar = covariates, beta = c(0, 0.5, 0.1)))
@@ -166,7 +218,7 @@ expect_true(abs(sum(s_iid$present[[1]][, r_iid] & s_iid$present[[2]][, r_iid]) /
 # non-exact taxa * prop rounding preserves requested taxa count, and covar_taxa defaults to non-rare classes
 expect_equal(ncol(sim_microbiome(n = 5, taxa = 101, prop = c(0.33, 0.33, 0.34))$count), 101L)
 cov_df = data.frame(x = rnorm(20))
-expect_silent(
+expect_warning(
   s_cov_def <- sim_microbiome(
     n = 20,
     taxa = 100,
@@ -176,7 +228,8 @@ expect_silent(
     time = 2,
     covar = cov_df,
     beta = 0.5
-  )
+  ),
+  "compositional closure"
 )
 expect_equal(which(s_cov_def$truth_covar[1, ] != 0), 96:100)
 

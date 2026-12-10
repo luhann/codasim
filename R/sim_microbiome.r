@@ -24,7 +24,8 @@
 #' @param effect_size Log-scale size of the population difference.
 #' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`.
 #' @param covar Optional `data.frame` of individual-level covariates (one row per simulated individual).
-#' @param beta Optional numeric vector of log-scale regression coefficients matching `model.matrix` for `covar`.
+#' @param beta Optional numeric vector or matrix of log-scale regression coefficients matching `model.matrix` for
+#'   `covar`.
 #' @param covar_taxa Indices of taxa affected by `covar` and `beta`.
 #' @param pseudocount Positive pseudocount added before log-ratio transformations.
 sim_setup = function(
@@ -183,12 +184,12 @@ sim_setup = function(
     }
     if (
       !is.numeric(beta) ||
-        !is.null(dim(beta)) ||
+        length(dim(beta)) > 2L ||
         length(beta) < 1L ||
         anyNA(beta) ||
         !all(is.finite(beta))
     ) {
-      stop("beta must be a finite numeric vector", call. = FALSE)
+      stop("beta must be a finite numeric vector or matrix", call. = FALSE)
     }
   }
 
@@ -341,9 +342,11 @@ transform_counts = function(x, transform, pseudocount = 1) {
 #' @param effect_sign Optional vector of signs (`+1`/`-1`) for `effect_taxa`. Defaults to alternating `+1, -1`.
 #' @param covar Optional `data.frame` of individual-level covariates (one row per simulated individual).
 #' @param beta Optional numeric vector of log-scale regression coefficients matching the columns of `model.matrix` for
-#'   `covar` (applied uniformly across `covar_taxa`).
+#'   `covar` (applied uniformly across `covar_taxa`), or a `ncol(model.matrix(covar)) x length(covar_taxa)` numeric
+#'   matrix giving taxon-specific coefficients for each taxon in `covar_taxa`.
 #' @param covar_taxa Indices of taxa affected by `covar` and `beta`. Defaults to non-rare taxa (`presence >= 0.1`
-#'   outside the lowest abundance class).
+#'   outside the lowest abundance class). Emits a warning if the net abundance-weighted covariate shift covers more than
+#'   half of expected baseline abundance, as compositional closure will attenuate the observed shift.
 #' @param transform Compositional transformation applied to simulated counts: `"clr"`, `"ilr"`, or `"tss"`.
 #' @param pseudocount Positive pseudocount added to counts before log-ratio transformation.
 #' @return A list with `count`, `compositional`, `group`, `class`, and `truth` (conditional log baseline abundance).
@@ -504,15 +507,48 @@ sim_microbiome = function(
       )
     }
 
-    if (length(beta) != ncol(design)) {
-      stop(
-        "Length of beta does not match ncol in model.matrix(covar)",
-        call. = FALSE
-      )
+    if (is.matrix(beta)) {
+      if (nrow(beta) != ncol(design) || ncol(beta) != length(target_taxa)) {
+        stop(
+          "Matrix beta must have nrow == ncol(model.matrix(covar)) ",
+          "and ncol == length(covar_taxa)",
+          call. = FALSE
+        )
+      }
+      beta_mat = beta
+    } else {
+      if (length(beta) != ncol(design)) {
+        stop(
+          "Length of beta does not match ncol in model.matrix(covar)",
+          call. = FALSE
+        )
+      }
+      beta_mat = matrix(beta, nrow = ncol(design), ncol = length(target_taxa))
+    }
+
+    base_wt = exp(alpha) * pi_vec
+    row_max = apply(abs(beta_mat), 1L, max)
+    nz = row_max > 0
+    if (any(nz)) {
+      unit_beta = beta_mat[nz, , drop = FALSE] / row_max[nz]
+      net_share = abs(as.numeric(unit_beta %*% base_wt[target_taxa])) /
+        sum(base_wt)
+      if (any(net_share > 0.5)) {
+        warning(
+          "Net covariate shift covers >50% of baseline abundance ",
+          "and will be attenuated by compositional closure; consider a ",
+          "smaller subset in covar_taxa or balanced signs in beta",
+          call. = FALSE
+        )
+      }
     }
 
     covar_shift = matrix(0, nrow = p, ncol = taxa)
-    covar_shift[, target_taxa] = drop(design %*% beta)
+    covar_shift[, target_taxa] = if (is.matrix(beta)) {
+      design %*% beta
+    } else {
+      drop(design %*% beta)
+    }
   }
 
   # expected log abundance of every taxon at every time point in each population
