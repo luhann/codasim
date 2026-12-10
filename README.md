@@ -78,3 +78,21 @@ cohort = sim_cohort()
 ``` r
 traj = sim_trajectories(effect = "shape", effect_taxa = 96:100, effect_size = 1)
 ```
+
+### Calibrating to an empirical dataset
+
+`calibrate_cohort()` estimates `sim_microbiome()` parameters directly from an empirical count matrix (or a `phyloseq` /
+`SummarizedExperiment` object), and `sim_calibrated()` simulates new cross-sectional or longitudinal studies from the
+fitted community with optional sample-size or differential-abundance overrides:
+
+``` r
+cal = calibrate_cohort(counts, subject = meta$subject_id, time = meta$visit_day, step = 30)
+sim_power = sim_calibrated(
+  cal,
+  n = c(200, 200),
+  time = 1,
+  effect = "level",
+  effect_taxa = which(cal$class == "core"),
+  effect_size = log(2)
+)
+```
