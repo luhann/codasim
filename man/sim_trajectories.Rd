@@ -79,10 +79,12 @@ this is the root mean square difference over time.}
 \item{covar}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
 
 \item{beta}{Optional numeric vector of log-scale regression coefficients matching the columns of \code{model.matrix} for
-\code{covar} (applied uniformly across \code{covar_taxa}).}
+\code{covar} (applied uniformly across \code{covar_taxa}), or a \verb{ncol(model.matrix(covar)) x length(covar_taxa)} numeric
+matrix giving taxon-specific coefficients for each taxon in \code{covar_taxa}.}
 
 \item{covar_taxa}{Indices of taxa affected by \code{covar} and \code{beta}. Defaults to non-rare taxa (\code{presence >= 0.1}
-outside the lowest abundance class).}
+outside the lowest abundance class). Emits a warning if the net abundance-weighted covariate shift covers more than
+half of expected baseline abundance, as compositional closure will attenuate the observed shift.}
 
 \item{transform}{Compositional transformation applied to simulated counts: \code{"clr"}, \code{"ilr"}, or \code{"tss"}.}
 

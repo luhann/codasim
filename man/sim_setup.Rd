@@ -72,7 +72,8 @@ sim_setup(
 
 \item{covar}{Optional \code{data.frame} of individual-level covariates (one row per simulated individual).}
 
-\item{beta}{Optional numeric vector of log-scale regression coefficients matching \code{model.matrix} for \code{covar}.}
+\item{beta}{Optional numeric vector or matrix of log-scale regression coefficients matching \code{model.matrix} for
+\code{covar}.}
 
 \item{covar_taxa}{Indices of taxa affected by \code{covar} and \code{beta}.}
 
