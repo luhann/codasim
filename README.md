@@ -1,5 +1,9 @@
 # codasim <img src="man/figures/logo.svg" align="right" height="139" alt="codasim logo" />
 
+<!-- badges: start -->
+[![R-CMD-check](https://github.com/luhann/codasim/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/luhann/codasim/actions/workflows/R-CMD-check.yaml)
+<!-- badges: end -->
+
 The `codasim` package provides tools for creating simulations of compositional data, with a particular focus on
 cross-sectional and longitudinal microbiome sequencing data. Simulated abundance tables are returned as both read counts
 and transformed compositional data, alongside the true expected log-abundance values. This makes it straightforward to compare compositional and
